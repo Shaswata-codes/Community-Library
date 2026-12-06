@@ -1,0 +1,256 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Community Library</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            color: #222;
+            padding: 30px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+
+        header h1 {
+            color: #263b80;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: #666;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        section {
+            margin-bottom: 40px;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            color: #263b80;
+        }
+
+        .books-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 18px;
+        }
+
+        .book-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .book-card h3 {
+            margin-bottom: 10px;
+            color: #263b80;
+        }
+
+        .book-card p {
+            margin: 7px 0;
+            color: #555;
+            font-size: 14px;
+        }
+
+        .popular-card {
+            border-left: 4px solid #263b80;
+        }
+
+        .count {
+            display: inline-block;
+            margin-top: 10px;
+            background: #e8edff;
+            color: #263b80;
+            padding: 6px 10px;
+            border-radius: 5px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .status {
+            color: #666;
+            margin-bottom: 15px;
+        }
+
+        .error {
+            color: #c62828;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            color: #777;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 18px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>Community Library</h1>
+        <p>Discover books and explore our most popular titles.</p>
+    </header>
+
+    <main class="container">
+
+        <section>
+            <h2>Most Popular Books</h2>
+            <p id="popular-status" class="status">Loading popular books...</p>
+            <div id="popular-books" class="books-grid"></div>
+        </section>
+
+        <section>
+            <h2>Complete Book Catalogue</h2>
+            <p id="catalogue-status" class="status">Loading book catalogue...</p>
+            <div id="book-catalogue" class="books-grid"></div>
+        </section>
+
+    </main>
+
+    <footer>
+        Community Library | Powered by Supabase
+    </footer>
+
+    <script>
+        // Supabase configuration
+        const SUPABASE_URL =
+            "https://fsjavcmxmjzyltgtlhqp.supabase.co";
+
+        const SUPABASE_KEY =
+            "sb_publishable_YxuxILmQphX9JXBPttdnIg_Nz6NUboK";
+
+        const headers = {
+            "apikey": SUPABASE_KEY
+        };
+
+        // Fetch complete book catalogue
+        async function fetchBooks() {
+            const status = document.getElementById("catalogue-status");
+            const container = document.getElementById("book-catalogue");
+
+            try {
+                const response = await fetch(
+                    `${SUPABASE_URL}/rest/v1/books?select=id,title,author,isbn,published_year,copies_total&order=title.asc`,
+                    { headers }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Failed to fetch book catalogue");
+                }
+
+                const books = await response.json();
+
+                if (books.length === 0) {
+                    status.textContent = "No books found.";
+                    return;
+                }
+
+                status.textContent = `${books.length} books available`;
+
+                container.innerHTML = books.map(book => `
+                    <div class="book-card">
+                        <h3>${escapeHTML(book.title)}</h3>
+                        <p><strong>Author:</strong> ${escapeHTML(book.author)}</p>
+                        <p><strong>ISBN:</strong> ${escapeHTML(book.isbn || "N/A")}</p>
+                        <p><strong>Published:</strong> ${book.published_year ?? "N/A"}</p>
+                        <p><strong>Total Copies:</strong> ${book.copies_total}</p>
+                    </div>
+                `).join("");
+
+            } catch (error) {
+                status.textContent = error.message;
+                status.classList.add("error");
+            }
+        }
+
+        // Fetch top three popular books from Edge Function
+        async function fetchPopularBooks() {
+            const status = document.getElementById("popular-status");
+            const container = document.getElementById("popular-books");
+
+            try {
+                const response = await fetch(
+                    `${SUPABASE_URL}/functions/v1/popular-books`,
+                    { headers }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Failed to fetch popular books");
+                }
+
+                const result = await response.json();
+
+                if (!result.success) {
+                    throw new Error(result.error || "Unable to load popular books");
+                }
+
+                const books = result.data;
+
+                if (!books || books.length === 0) {
+                    status.textContent = "No popular books found.";
+                    return;
+                }
+
+                status.textContent = "Top 3 most borrowed books";
+
+                container.innerHTML = books.map((book, index) => `
+                    <div class="book-card popular-card">
+                        <h3>${index + 1}. ${escapeHTML(book.title)}</h3>
+                        <p><strong>Author:</strong> ${escapeHTML(book.author)}</p>
+                        <span class="count">
+                            ${book.borrow_count} Borrows
+                        </span>
+                    </div>
+                `).join("");
+
+            } catch (error) {
+                status.textContent = error.message;
+                status.classList.add("error");
+            }
+        }
+
+        // Escape text before inserting database values into HTML
+        function escapeHTML(value) {
+            return String(value).replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[char]);
+        }
+
+        // Load both sections
+        fetchBooks();
+        fetchPopularBooks();
+    </script>
+
+</body>
+</html>
